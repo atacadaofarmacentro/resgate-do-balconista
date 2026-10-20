@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resgate do Balconista | Atacadão Farma Centro</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10152d;color:white;font-family:monospace;text-align:center}
+header{padding:12px;background:#171f40;border-bottom:3px solid #53e0bb}
+h1{margin:4px;color:#7df8d0;font-size:clamp(18px,4vw,28px)}
+p{margin:6px}
+#hud{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:10px}
+.pill{background:#252f55;padding:8px 12px;border-radius:10px;border:1px solid #526b9c}
+#game{display:block;width:min(960px,100%);height:auto;margin:auto;background:#64c8ee;image-rendering:pixelated;border:3px solid #7df8d0}
+#message{min-height:30px;padding:8px;color:#ffe78a;font-weight:bold}
+button{font-family:monospace;font-weight:bold;border:0;border-radius:12px;padding:12px;background:#54e4bd;color:#10213a;cursor:pointer}
+button:active{transform:scale(.95)}
+.controls{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:12px}
+.controls button{min-width:64px;min-height:55px;font-size:21px;touch-action:none}
+#overlay{position:fixed;inset:0;background:#080d20eF;display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+.panel{width:min(520px,100%);background:#1c2850;border:3px solid #63f4c7;border-radius:20px;padding:24px;box-shadow:0 0 40px #42d8b788;text-align:center}
+.panel h2{color:#7df8d0;font-size:24px;margin-bottom:10px}
+.panel button{font-size:16px;margin-top:12px}
+.btn-whatsapp{display:inline-block;background:#25D366;color:white;text-decoration:none;font-weight:bold;padding:14px 20px;border-radius:12px;font-size:16px;margin-top:15px;box-shadow:0 4px 15px rgba(37,211,102,0.4)}
+.btn-whatsapp:hover{background:#1ebe57}
+.small{font-size:12px;color:#c7d5f4;line-height:1.6}
+.code-box{background:#10152d;border:1px dashed #7df8d0;padding:8px;margin:10px 0;font-size:18px;color:#ffe78a}
+</style>
+</head>
+<body>
+<header>
+<h1>🎅 O RESGATE DO BALCONISTA & O CUPOM DE NATAL 🎁</h1>
+<p>Atacadão Farma Centro - Drogaria do Péricles</p>
+</header>
+
+<div id="hud">
+<div class="pill" id="phase">🌎 Fase 1/3</div>
+<div class="pill" id="coins">🪙 Moedas: 0</div>
+<div class="pill" id="lives">❤️ Vidas: 3</div>
+<div class="pill" id="key">🗝️ Chave: não</div>
+</div>
+
+<canvas id="game" width="960" height="540"></canvas>
+<div id="message">Colete moedas, encontre a chave e resgate o balconista derrotando o vilão!</div>
+
+<div class="controls">
+<button id="left">⬅️</button>
+<button id="jump">⬆️ PULAR</button>
+<button id="right">➡️</button>
+<button id="restart">↻ REINICIAR</button>
+</div>
+<p class="small">Computador: A/D ou setas para andar · Espaço para pular<br>
+Celular: use os botões na tela. Derrote os inimigos pulando sobre eles!</p>
+
+<div id="overlay">
+<div class="panel" id="panel-content">
+<h2>🚨 O BALCONISTA FOI SEQUESTRADO!</h2>
+<p>Um vilão trancou o balconista do Atacadão Farma Centro e roubou os <strong>Cupons do Sorteio de Natal</strong>!</p>
+<p>Ajude a resgatar o balconista, derrote o chefão e garanta seu cupom para concorrer ao <strong>Kit Completo de Cuidados com a Pele</strong>! 🎁✨</p>
+<button id="start">▶ COMEÇAR O RESGATE</button>
+</div>
+</div>
+
+<script>
+const WHATSAPP_NUMBER = "5561992186067";
+
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const W=canvas.width,H=canvas.height;
+const overlay=document.getElementById("overlay");
+const panelContent=document.getElementById("panel-content");
+const message=document.getElementById("message");
+const keys={};
+let stage,player,platforms,coins,enemies,spikes,goal,keyItem,boss,shopkeeper;
+let totalCoins=0,lives=3,running=false,won=false,frame=0,camera=0;
+const gravity=.58;
+const floorY=485;
+
+const stages=[
+{name:"Paranoá de Dia",sky:"#70d8f5",ground:"#369b59",hill:"#48b879",night:false},
+{name:"Noite Misteriosa",sky:"#151c48",ground:"#425080",hill:"#292f65",night:true},
+{name:"Esconderijo do Vilão",sky:"#172b3b",ground:"#286b48",hill:"#174d42",night:true}
+];
+
+function platform(x,y,w,h=20){return {x,y,w,h}}
+
+function resetStage(n){
+stage=n;camera=0;frame=0;
+player={x:55,y:350,w:28,h:38,vx:0,vy:0,ground:false,inv:0,face:1};
+platforms=[platform(0,floorY,760),platform(810,450,240),platform(1100,410,190),platform(1360,455,220),platform(1660,400,200),platform(1940,450,220),platform(2260,410,260)];
+coins=[];
+for(let x=180;x<2440;x+=125){
+let y=[390,340,370,310,400][Math.floor(x/125)%5];
+coins.push({x,y,got:false});
+}
+enemies=[
+{x:370,y:floorY-28,w:30,h:28,vx:1.4,alive:true,min:300,max:490},
+{x:930,y:420,w:30,h:28,vx:1.7,alive:true,min:830,max:1010},
+{x:1450,y:425,w:30,h:28,vx:1.8,alive:true,min:1370,max:1550},
+{x:1780,y:372,w:30,h:28,vx:2,alive:true,min:1670,max:1840}
+];
+if(n===1) enemies.push({x:2070,y:floorY-30,w:30,h:28,vx:2,alive:true,min:1960,max:2120});
+spikes=[{x:570,y:floorY-18,w:60,h:18},{x:1190,y:floorY-18,w:55,h:18},{x:2010,y:floorY-18,w:55,h:18}];
+keyItem={x:n===2?2150:1550,y:330,got:false};
+goal={x:2420,y:floorY-65,w:45,h:65};
+boss=n===2?{x:2170,y:floorY-74,w:62,h:74,hp:5,max:5,vx:1.6,alive:true}:null;
+shopkeeper={x:2375,y:floorY-54,w:30,h:45,rescued:false};
+won=false;
+updateHUD();
+}
+
+function updateHUD(){
+document.getElementById("phase").textContent=`🌎 Fase ${stage+1}/3 — ${stages[stage].name}`;
+document.getElementById("coins").textContent="🪙 Moedas: "+totalCoins;
+document.getElementById("lives").textContent="❤️ Vidas: "+lives;
+document.getElementById("key").textContent="🗝️ Chave: "+(keyItem.got?"SIM!":"não");
+}
+
+function say(t){message.textContent=t}
+
+function rect(x,y,w,h,c){
+ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);
+}
+
+function text(t,x,y,size=18,color="#fff"){
+ctx.font=`bold ${size}px monospace`;ctx.fillStyle=color;ctx.fillText(t,x,y);
+}
+
+function background(){
+let s=stages[stage];
+rect(0,0,W,H,s.sky);
+if(s.night){
+for(let i=0;i<70;i++){
+let x=(i*137-camera*.15)%W;if(x<0)x+=W;
+rect(x,(i*71)%270,3,3,"#fff3bd");
+}
+rect(760,65,52,52,"#f4edc2");
+rect(775,55,52,52,s.sky);
+}else{
+rect(780,55,65,65,"#ffdf68");
+}
+for(let i=0;i<8;i++){
+let x=(i*190-camera*.25)%1200;if(x<-150)x+=1200;
+rect(x,340,150,145,s.hill);
+rect(x+30,310,95,35,s.hill);
+}
+}
+
+function drawWorld(){
+background();
+ctx.save();ctx.translate(-camera,0);
+platforms.forEach(p=>{
+rect(p.x,p.y,p.w,p.h,"#69472e");
+rect(p.x,p.y,p.w,7,stages[stage].ground);
+for(let x=p.x+8;x<p.x+p.w;x+=24)rect(x,p.y+10,8,5,"#b57a4c");
+});
+spikes.forEach(s=>{
+for(let x=s.x;x<s.x+s.w;x+=15){
+ctx.fillStyle="#e8edf8";ctx.beginPath();ctx.moveTo(x,s.y+s.h);ctx.lineTo(x+7,s.y);ctx.lineTo(x+14,s.y+s.h);ctx.fill();
+}
+});
+coins.forEach(c=>{
+if(c.got)return;
+ctx.fillStyle="#ffdb4d";ctx.beginPath();ctx.arc(c.x,c.y+Math.sin(frame/8+c.x)*3,10,0,Math.PI*2);ctx.fill();
+ctx.fillStyle="#b77916";ctx.fillRect(c.x-3,c.y-6,6,12);
+});
+if(!keyItem.got){
+text("🗝️",keyItem.x-10,keyItem.y+10,28);
+rect(keyItem.x-8,keyItem.y-17,17,17,"#ffe36b");
+rect(keyItem.x-3,keyItem.y-12,7,7,"#8e5b23");
+}
+enemies.forEach(e=>{if(e.alive)drawEnemy(e)});
+if(boss&&boss.alive)drawBoss();
+drawGoal();
+drawPlayer();
+ctx.restore();
+}
+
+function drawPlayer(){
+let p=player,x=p.x,y=p.y;
+rect(x+5,y,18,8,"#39264d");
+rect(x+4,y+6,20,14,"#d99a69");
+rect(x+3,y+18,22,14,"#1f70c8");
+rect(x+3,y+31,8,7,"#3a2850");rect(x+17,y+31,8,7,"#3a2850");
+rect(x+(p.face>0?17:7),y+10,4,4,"#fff");
+rect(x+(p.face>0?19:9),y+11,2,2,"#17213b");
+rect(x+1,y+20,5,11,"#d99a69");
+}
+
+function drawEnemy(e){
+rect(e.x,e.y,e.w,e.h,"#b84e65");
+rect(e.x+4,e.y+5,7,7,"#fff");rect(e.x+19,e.y+5,7,7,"#fff");
+rect(e.x+7,e.y+7,3,4,"#17213b");rect(e.x+22,e.y+7,3,4,"#17213b");
+rect(e.x+5,e.y+e.h-4,7,5,"#522a51");rect(e.x+20,e.y+e.h-4,7,5,"#522a51");
+}
+
+function drawBoss(){
+let b=boss;
+rect(b.x,b.y,b.w,b.h,"#6838a0");
+rect(b.x+6,b.y+9,16,16,"#ff4e83");rect(b.x+40,b.y+9,16,16,"#ff4e83");
+rect(b.x+11,b.y+14,7,7,"#fff");rect(b.x+45,b.y+14,7,7,"#fff");
+rect(b.x+17,b.y+46,30,8,"#251a42");
+rect(b.x,b.y-18,b.w,8,"#39213d");
+rect(b.x,b.y-18,b.w*(b.hp/b.max),8,"#ff5572");
+text("VILÃO DOS CUPONS",b.x-25,b.y-25,12,"#ff5572");
+}
+
+function drawGoal(){
+const unlocked=keyItem&&keyItem.got&&(!boss||!boss.alive);
+rect(goal.x,goal.y,goal.w,goal.h,unlocked?"#8ff0c8":"#d9e2f5");
+rect(goal.x+7,goal.y+7,goal.w-14,goal.h-7,unlocked?"#246b55":"#9c394f");
+rect(goal.x+12,goal.y+15,goal.w-24,goal.h-22,"#f5d4a5");
+text(unlocked?"ABERTA":"TRANCADA",goal.x-5,goal.y-10,11,unlocked?"#9dffd8":"#ffe78a");
+if(!shopkeeper.rescued){
+rect(shopkeeper.x,shopkeeper.y,shopkeeper.w,shopkeeper.h,"#e4b37f");
+rect(shopkeeper.x+2,shopkeeper.y-6,shopkeeper.w-4,12,"#4b302b");
+rect(shopkeeper.x+4,shopkeeper.y+17,shopkeeper.w-8,15,"#f4f4f4");
+text("SALVE O CUPOM!",shopkeeper.x-45,shopkeeper.y-13,11,"#fff");
+}else{
+text("MEU HEROI!",shopkeeper.x-40,shopkeeper.y-10,12,"#9dffd8");
+}
+}
+
+function overlap(a,b){
+return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+}
+
+function move(){
+if(!running||won)return;
+frame++;
+let p=player;
+if(p.inv>0)p.inv--;
+p.vx=0;
+if(keys.ArrowLeft||keys.a||keys.A){p.vx=-4;p.face=-1}
+if(keys.ArrowRight||keys.d||keys.D){p.vx=4;p.face=1}
+if((keys[" "]||keys.ArrowUp||keys.w||keys.W)&&p.ground){p.vy=-12;p.ground=false}
+p.vy+=gravity;
+if(p.vy>13)p.vy=13;
+p.x+=p.vx;
+let oldY=p.y;p.y+=p.vy;p.ground=false;
+for(let pl of platforms){
+if(p.x+p.w>pl.x&&p.x<pl.x+pl.w&&oldY+p.h<=pl.y&&p.y+p.h>=pl.y&&p.vy>=0){
+p.y=pl.y-p.h;p.vy=0;p.ground=true;
+}
+}
+if(p.x<0)p.x=0;
+if(p.y>H+80){hurt(true)}
+coins.forEach(c=>{
+if(!c.got&&overlap(p,{x:c.x-10,y:c.y-10,w:20,h:20})){
+c.got=true;totalCoins++;updateHUD();say("Moeda coletada! Aumente seus pontos para o resgate.");
+}
+});
+if(!keyItem.got&&overlap(p,{x:keyItem.x-10,y:keyItem.y-10,w:25,h:28})){
+keyItem.got=true;updateHUD();say("🗝️ Você encontrou a Chave da Cela do Balconista!");
+}
+spikes.forEach(s=>{if(overlap(p,s))hurt()});
+enemies.forEach(e=>{
+if(!e.alive)return;
+e.x+=e.vx;
+if(e.x<e.min||e.x>e.max)e.vx*=-1;
+if(overlap(p,e)){
+if(p.vy>1&&oldY+p.h<=e.y+10){e.alive=false;p.vy=-8;totalCoins+=2;updateHUD();say("Capanga derrotado! +2 moedas.");}
+else hurt();
+}
+});
+if(boss&&boss.alive){
+boss.x+=boss.vx;
+if(boss.x<2100||boss.x>2290)boss.vx*=-1;
+if(overlap(p,boss)){
+if(p.vy>1&&oldY+p.h<=boss.y+12){
+boss.hp--;p.vy=-10;say("Acertou o Vilão dos Cupons! Pule nele mais vezes!");
+if(boss.hp<=0){boss.alive=false;totalCoins+=20;updateHUD();say("💥 VILÃO DERROTADO! Abra a cela e resgate o balconista!")}
+}else hurt();
+}
+}
+
+const doorTrigger={x:goal.x-45,y:goal.y-30,w:goal.w+90,h:goal.h+45};
+
+if(overlap(p,doorTrigger)){
+if(keyItem.got&&(!boss||!boss.alive)){
+if(stage<2){
+running=false;
+overlay.style.display="flex";
+panelContent.innerHTML=`
+<h2>FASE ${stage+1} CONCLUÍDA! 🎉</h2>
+<p>Você avançou na busca pelo Balconista do Atacadão Farma Centro!</p>
+<button id="next-btn">▶ AVANÇAR PARA A PRÓXIMA FASE</button>
+`;
+document.getElementById("next-btn").onclick=()=>{
+resetStage(stage+1);overlay.style.display="none";running=true;loop();
+};
+}else{
+shopkeeper.rescued=true;won=true;running=false;
+const rescueCode = "NATAL-FARMA-" + Math.floor(1000 + Math.random() * 9000);
+const whatsappText = encodeURIComponent(
+`🎁 RESGATE CONCLUÍDO - ATACADÃO FARMA CENTRO! 🎅\n\n` +
+`Olá! Consegui vencer o Vilão dos Cupons, salvei o Balconista e recuperei o meu Cupom do Sorteio de Natal!\n\n` +
+`🔑 Código do Resgate: ${rescueCode}\n` +
+`🪙 Moedas Coletadas: ${totalCoins}\n\n` +
+`Vim aqui no WhatsApp garantir a minha participação no Sorteio do Kit de Cuidados com a Pele! Como faço para preencher meu cupom?`
+);
+
+overlay.style.display="flex";
+panelContent.innerHTML=`
+<h2>🎉 O BALCONISTA FOI RESGATADO!</h2>
+<p>Você derrotou o Vilão, libertou o Balconista do Atacadão Farma Centro e recuperou os Cupons do Sorteio de Natal!</p>
+<div class="code-box">CÓDIGO: ${rescueCode}</div>
+<p class="small">Envie a mensagem agora mesmo pelo WhatsApp para informar a sua vitória e resgatar o seu Cupom de Natal do Kit de Cuidados com a Pele!</p>
+<a class="btn-whatsapp" href="https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappText}" target="_blank">📲 MENSAGEM PARA O WHATSAPP</a>
+<br><br>
+<button id="restart-btn">↻ JOGAR NOVAMENTE</button>
+`;
+document.getElementById("restart-btn").onclick=startGame;
+}
+}else if(!keyItem.got){
+say("🔐 A cela está trancada! Pegue a 🗝️ Chave e volte aqui.");
+}else if(boss&&boss.alive){
+say("⚔️ Derrote o Vilão dos Cupons para poder libertar o Balconista!");
+}
+}
+camera=Math.max(0,Math.min(2500-W,p.x-W*.35));
+updateHUD();
+}
+
+function hurt(fall=false){
+if(player.inv>0)return;
+lives--;player.inv=90;player.vy=fall?-4:-8;
+if(fall){player.x=Math.max(40,player.x-100);player.y=250}
+else player.x=Math.max(10,player.x-45);
+updateHUD();say("Cuidado! O vilão e os capangas estão atacando!");
+if(lives<=0){
+running=false;overlay.style.display="flex";
+panelContent.innerHTML=`
+<h2>💥 FIM DE JOGO!</h2>
+<p>O Vilão dos Cupons levou a melhor dessa vez e o balconista ainda precisa de ajuda.</p>
+<button id="retry-btn">↻ TENTAR NOVAMENTE</button>
+`;
+document.getElementById("retry-btn").onclick=startGame;
+}
+}
+
+function loop(){
+if(!running)return;
+move();drawWorld();
+requestAnimationFrame(loop);
+}
+
+function startGame(){
+totalCoins=0;lives=3;resetStage(0);overlay.style.display="none";
+running=true;loop();
+}
+
+document.getElementById("start").onclick=startGame;
+document.getElementById("restart").onclick=()=>{
+running=false;overlay.style.display="none";startGame();
+};
+
+document.addEventListener("keydown",e=>{
+keys[e.key]=true;
+if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();
+});
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+function bindHold(id,key){
+let b=document.getElementById(id);
+b.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true});
+["pointerup","pointercancel","pointerleave"].forEach(ev=>b.addEventListener(ev,()=>keys[key]=false));
+}
+bindHold("left","ArrowLeft");bindHold("right","ArrowRight");bindHold("jump"," ");
+
+resetStage(0);drawWorld();
+</script>
+</body>
+</html>
