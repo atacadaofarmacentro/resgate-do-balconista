@@ -102,7 +102,7 @@ enemies=[
 ];
 if(n===1) enemies.push({x:2070,y:floorY-30,w:30,h:28,vx:2,alive:true,min:1960,max:2120});
 spikes=[{x:570,y:floorY-18,w:60,h:18},{x:1190,y:floorY-18,w:55,h:18},{x:2010,y:floorY-18,w:55,h:18}];
-keyItem={x:n===2?2150:1550,y:330,got:false};
+keyItem={x:n===2?2150:1550,y:320,got:false};
 goal={x:2420,y:floorY-65,w:45,h:65};
 boss=n===2?{x:2170,y:floorY-74,w:62,h:74,hp:5,max:5,vx:1.6,alive:true}:null;
 shopkeeper={x:2375,y:floorY-54,w:30,h:45,rescued:false};
@@ -165,11 +165,25 @@ if(c.got)return;
 ctx.fillStyle="#ffdb4d";ctx.beginPath();ctx.arc(c.x,c.y+Math.sin(frame/8+c.x)*3,10,0,Math.PI*2);ctx.fill();
 ctx.fillStyle="#b77916";ctx.fillRect(c.x-3,c.y-6,6,12);
 });
+
+// CHAVE BEM MAIS VISÍVEL E DESTACADA NA TELA
 if(!keyItem.got){
-text("🗝️",keyItem.x-10,keyItem.y+10,28);
-rect(keyItem.x-8,keyItem.y-17,17,17,"#ffe36b");
-rect(keyItem.x-3,keyItem.y-12,7,7,"#8e5b23");
+// Efeito de brilho ao redor da chave
+ctx.fillStyle="rgba(255, 235, 59, 0.4)";
+ctx.beginPath();
+ctx.arc(keyItem.x, keyItem.y, 22 + Math.sin(frame / 6) * 4, 0, Math.PI * 2);
+ctx.fill();
+
+// Fundo chamativo para a chave
+rect(keyItem.x-14, keyItem.y-18, 28, 28, "#10152d");
+ctx.strokeStyle = "#ffe600";
+ctx.lineWidth = 3;
+ctx.strokeRect(keyItem.x-14, keyItem.y-18, 28, 28);
+
+// Ícone da chave bem grande
+text("🗝️", keyItem.x-13, keyItem.y+6, 32);
 }
+
 enemies.forEach(e=>{if(e.alive)drawEnemy(e)});
 if(boss&&boss.alive)drawBoss();
 drawGoal();
@@ -251,7 +265,7 @@ if(!c.got&&overlap(p,{x:c.x-10,y:c.y-10,w:20,h:20})){
 c.got=true;totalCoins++;updateHUD();say("Moeda coletada! Aumente seus pontos para o resgate.");
 }
 });
-if(!keyItem.got&&overlap(p,{x:keyItem.x-10,y:keyItem.y-10,w:25,h:28})){
+if(!keyItem.got&&overlap(p,{x:keyItem.x-18,y:keyItem.y-18,w:36,h:36})){
 keyItem.got=true;updateHUD();say("🗝️ Você encontrou a Chave da Cela do Balconista!");
 }
 spikes.forEach(s=>{if(overlap(p,s))hurt()});
@@ -314,7 +328,7 @@ panelContent.innerHTML=`
 document.getElementById("restart-btn").onclick=startGame;
 }
 }else if(!keyItem.got){
-say("🔐 A cela está trancada! Pegue a 🗝️ Chave e volte aqui.");
+say("🔐 A cela está trancada! Pegue a 🗝️ Chave brilhante e volte aqui.");
 }else if(boss&&boss.alive){
 say("⚔️ Derrote o Vilão dos Cupons para poder libertar o Balconista!");
 }
